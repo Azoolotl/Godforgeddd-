@@ -31,13 +31,80 @@ jobs:
         with:
           gradle-version: '9.5.1'
 
+      - name: Extract and locate uploaded source
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$(find . -maxdepth 1 -type f -iname 'godforged-source*.zip' -print -quit)"
+          mkdir -p .godforged-source
+          if [ -n "$archive" ]; then
+            echo "Extracting uploaded archive: $archive"
+            unzip -q -o "$archive" -d .godforged-source
+          else
+            echo "No godforged-source ZIP found; using repository source tree."
+          fi
+
+          echo "Uploaded source file listing:"
+          find .godforged-source -type f -not -path '*/.git/*' | sort | head -250 || true
+
+          project_dir=""
+          settings_file="$(find .godforged-source -type f \\( -name settings.gradle -o -name settings.gradle.kts \\) -print -quit)"
+          build_file="$(find .godforged-source -type f \\( -name build.gradle -o -name build.gradle.kts \\) -print -quit)"
+
+          if [ -n "$settings_file" ]; then
+            project_dir="$(dirname "$settings_file")"
+          elif [ -n "$build_file" ]; then
+            project_dir="$(dirname "$build_file")"
+          fi
+
+          if [ -z "$project_dir" ]; then
+            echo "No Gradle files found in the archive; importing its source folders into the Fabric build scaffold."
+            java_dir="$(find .godforged-source -type d -path '*/src/main/java' -print -quit)"
+            resources_dir="$(find .godforged-source -type d -path '*/src/main/resources' -print -quit)"
+            if [ -n "$java_dir" ]; then
+              mkdir -p src/main/java
+              cp -a "$java_dir/." src/main/java/
+            fi
+            if [ -n "$resources_dir" ]; then
+              mkdir -p src/main/resources
+              cp -a "$resources_dir/." src/main/resources/
+            fi
+            project_dir="$GITHUB_WORKSPACE"
+          fi
+
+          echo "Using Gradle project directory: $project_dir"
+          echo "GODFORGED_BUILD_DIR=$project_dir" >> "$GITHUB_ENV"
+
       - name: Build remapped mod JAR
-        run: gradle build --no-daemon
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GODFORGED_BUILD_DIR"
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew build --no-daemon --stacktrace
+          else
+            gradle build --no-daemon --stacktrace
+          fi
+
+      - name: Collect distributable JARs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/build-artifacts"
+          find "$GODFORGED_BUILD_DIR" -path '*/build/libs/*.jar' -type f \\
+            ! -name '*-sources.jar' ! -name '*-dev.jar' \\
+            -exec cp {} "$GITHUB_WORKSPACE/build-artifacts/" \\
+          if [ -z "$(find "$GITHUB_WORKSPACE/build-artifacts" -type f -name '*.jar' -print -quit)" ]; then
+            echo "Gradle completed but no distributable JAR was found."
+            exit 1
+          fi
+          ls -lh "$GITHUB_WORKSPACE/build-artifacts"
 
       - name: Upload JAR files
         uses: actions/upload-artifact@v4
         with:
           name: Godforgeddd-JAR-${{ github.sha }}
-          path: build/libs/*.jar
+          path: build-artifacts/*.jar
           if-no-files-found: error
           retention-days: 14
