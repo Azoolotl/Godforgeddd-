@@ -36,20 +36,20 @@ jobs:
         run: |
           set -euo pipefail
           archive="$(find . -maxdepth 1 -type f -iname 'godforged-source*.zip' -print -quit)"
-          mkdir -p .godforged-source
+          mkdir -p godforged-source-work
           if [ -n "$archive" ]; then
             echo "Extracting uploaded archive: $archive"
-            unzip -q -o "$archive" -d .godforged-source
+            unzip -q -o "$archive" -d godforged-source-work
           else
             echo "No godforged-source ZIP found; using repository source tree."
           fi
 
           echo "Uploaded source file listing:"
-          find .godforged-source -type f -not -path '*/.git/*' | sort | head -250 || true
+          find godforged-source-work -type f -not -path '*/.git/*' | sort | head -250 || true
 
           project_dir=""
-          settings_file="$(find .godforged-source -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
-          build_file="$(find .godforged-source -type f \( -name build.gradle -o -name build.gradle.kts \) -print -quit)"
+          settings_file="$(find godforged-source-work -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
+          build_file="$(find godforged-source-work -type f \( -name build.gradle -o -name build.gradle.kts \) -print -quit)"
 
           if [ -n "$settings_file" ]; then
             project_dir="$(dirname "$settings_file")"
@@ -59,8 +59,8 @@ jobs:
 
           if [ -z "$project_dir" ]; then
             echo "No Gradle files found in the archive; importing its source folders into the Fabric build scaffold."
-            java_dir="$(find .godforged-source -type d -path '*/src/main/java' -print -quit)"
-            resources_dir="$(find .godforged-source -type d -path '*/src/main/resources' -print -quit)"
+            java_dir="$(find godforged-source-work -type d -path '*/src/main/java' -print -quit)"
+            resources_dir="$(find godforged-source-work -type d -path '*/src/main/resources' -print -quit)"
             if [ -n "$java_dir" ]; then
               mkdir -p src/main/java
               cp -a "$java_dir/." src/main/java/
